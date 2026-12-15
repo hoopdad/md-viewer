@@ -125,7 +125,12 @@ jobs:
         if: always()
         with:
           name: packaging-evidence-${{ matrix.arch }}
-          path: artifacts
+          path: |
+            artifacts/**/*.json
+            artifacts/**/*.jsonl
+            artifacts/**/*.log
+            artifacts/**/SHA256SUMS.txt
+            **/TestResults/*.trx
   publish:
     name: Attest and publish exact verified assets
     needs: package
