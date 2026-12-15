@@ -55,7 +55,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Cannot close resolved alert." }
             }
           } else {
-            $body = "Current source: $env:SOURCE_RESULT. Published installers: $env:PUBLISHED_RESULT.`n`nEvidence: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID`n`nInspect retained advisory, runtime, SBOM and feed reports. Source migration does not repair installed releases. Do not publish unsigned replacements."
+            $body = "Current source: $env:SOURCE_RESULT. Published installers: $env:PUBLISHED_RESULT.`n`nEvidence: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID`n`nInspect retained advisory, runtime, SBOM and feed reports. Source migration does not repair installed releases. Replacements require reviewed main and verified immutable publication; unsigned releases must be clearly labeled."
             if ($issue.Count -eq 1) { gh issue edit $issue[0].number --repo hoopdad/md-viewer --body $body }
             else { gh issue create --repo hoopdad/md-viewer --title $title --body $body }
             if ($LASTEXITCODE -ne 0) { throw "Cannot publish maintenance alert." }

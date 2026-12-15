@@ -1,4 +1,4 @@
-name: Signed release
+name: Verified release
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,11 @@ on:
         description: Existing reviewed main product version (new major.minor.patch)
         required: true
         type: string
+      sign:
+        description: Require trusted timestamped signing (fails closed if unavailable)
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 defaults:
@@ -27,8 +32,8 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           .\scripts\Test-ReleaseIdentity.ps1 -Version $env:RELEASE_VERSION
-  signed:
-    name: Sign ${{ matrix.arch }}
+  package:
+    name: Package ${{ matrix.arch }}
     needs: validate
     environment: release-signing
     runs-on: ${{ matrix.runner }}
@@ -56,6 +61,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
           .\scripts\Test-MultiWindow.ps1 -Executable artifacts\publish\win-${{ matrix.arch }}\md-viewer.exe
       - name: Require real code-signing credentials
+        if: inputs.sign
         env:
           PFX: ${{ secrets.RELEASE_SIGNING_PFX_BASE64 }}
           PASSWORD: ${{ secrets.RELEASE_SIGNING_PFX_PASSWORD }}
@@ -96,19 +102,30 @@ jobs:
           Copy-Item artifacts\scan\payload-inventory.json release\inventory-${{ matrix.arch }}.json
           Copy-Item artifacts\verification\installer-verification.json release\verification-${{ matrix.arch }}.json
           Copy-Item artifacts\runtime\runtime-support.json release\runtime-${{ matrix.arch }}.json
+          @{
+            version = $env:RELEASE_VERSION
+            sourceCommit = $env:GITHUB_SHA
+            signing = if ($env:SIGN_RELEASE -eq "true") { "signed" } else { "unsigned" }
+            signer = if ($env:SIGN_RELEASE -eq "true") { $env:EXPECTED_SIGNER } else { $null }
+            warning = if ($env:SIGN_RELEASE -eq "true") { $null } else { "UNSIGNED: Windows may report unknown publisher/SmartScreen warnings." }
+          } | ConvertTo-Json | Set-Content release\release-${{ matrix.arch }}.json
+        env:
+          SIGN_RELEASE: ${{ inputs.sign }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_SIGNER: ${{ vars.RELEASE_SIGNER_THUMBPRINT }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-${{ matrix.arch }}
+          name: release-package-${{ matrix.arch }}
           path: release
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: signing-evidence-${{ matrix.arch }}
+          name: packaging-evidence-${{ matrix.arch }}
           path: artifacts
   publish:
-    name: Attest and publish exact signed assets
-    needs: signed
+    name: Attest and publish exact verified assets
+    needs: package
     environment: release-signing
     runs-on: windows-2025
     timeout-minutes: 15
@@ -122,14 +139,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: signed-*
+          pattern: release-package-*
           merge-multiple: true
           path: release
-      - name: Enforce exact signed asset contract
+      - name: Enforce exact asset and selected signing contract
         env:
           EXPECTED_SIGNER: ${{ vars.RELEASE_SIGNER_THUMBPRINT }}
           RELEASE_VERSION: ${{ inputs.version }}
-        run: .\scripts\Test-ReleaseAssets.ps1 -Directory release -Version $env:RELEASE_VERSION -Thumbprint $env:EXPECTED_SIGNER
+          SIGN_RELEASE: ${{ inputs.sign }}
+        run: |
+          $arguments = @{ Directory = "release"; Version = $env:RELEASE_VERSION; SignRelease = ($env:SIGN_RELEASE -eq "true") }
+          if ($arguments.SignRelease) { $arguments.Thumbprint = $env:EXPECTED_SIGNER }
+          .\scripts\Test-ReleaseAssets.ps1 @arguments
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: provenance
         with:
@@ -139,12 +160,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          SIGN_RELEASE: ${{ inputs.sign }}
         run: |
           Copy-Item $env:BUNDLE release\provenance.jsonl
           Get-ChildItem release -File | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
           } | Set-Content release\SHA256SUMS.txt
-          .\scripts\Publish-Release.ps1 -Version $env:RELEASE_VERSION -Directory release
+          .\scripts\Publish-Release.ps1 -Version $env:RELEASE_VERSION -Directory release -SignRelease:($env:SIGN_RELEASE -eq "true")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

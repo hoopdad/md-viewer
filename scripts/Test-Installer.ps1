@@ -61,6 +61,7 @@ if ($ComparePayload) {
     msiVersion = $msiVersion
     msiTemplate = $template
     runnerArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    verifierCommit = $env:GITHUB_SHA
 } | ConvertTo-Json -Depth 10 | Set-Content "$OutputDirectory\installer-verification.json"
 $payload | Set-Content "$OutputDirectory\payload-path.txt"
 Write-Host "PASS: $Architecture MSI extracted; native apphost/coreclr/WebView2Loader; both runtime packs; exact payload."

@@ -1,5 +1,4 @@
 $ErrorActionPreference = "Stop"
-$root = Split-Path $PSScriptRoot
 $temporary = Join-Path ([IO.Path]::GetTempPath()) "md-viewer-security-$([guid]::NewGuid())"
 $null = New-Item $temporary -ItemType Directory
 
@@ -16,7 +15,7 @@ try {
     # No fake certificates: invalid custody must be rejected before crypto work.
     Assert-Rejected { & "$PSScriptRoot\Test-ReleaseAssets.ps1" -Directory $temporary -Version 1.0.3 -Thumbprint $thumbprint } "exact whitelist"
     foreach ($arch in @("x64", "arm64")) {
-        foreach ($name in @("md-viewer-setup-$arch.msi", "sbom-$arch.spdx.json", "inventory-$arch.json", "verification-$arch.json", "runtime-$arch.json")) {
+        foreach ($name in @("md-viewer-setup-$arch.msi", "sbom-$arch.spdx.json", "inventory-$arch.json", "verification-$arch.json", "runtime-$arch.json", "release-$arch.json")) {
             $null = New-Item (Join-Path $temporary $name) -ItemType File
         }
     }
@@ -28,6 +27,13 @@ try {
     $null = New-Item $nested -ItemType Directory
     Assert-Rejected { & "$PSScriptRoot\Test-ReleaseAssets.ps1" -Directory $temporary -Version 1.0.3 -Thumbprint $thumbprint } "exact whitelist"
     Remove-Item -LiteralPath $nested
+    # Fixture records test mode selection; empty files are never release payloads.
+    foreach ($arch in @("x64", "arm64")) {
+        @{ version = "1.0.3"; sourceCommit = $env:GITHUB_SHA; signing = "signed"; signer = $thumbprint } |
+            ConvertTo-Json | Set-Content (Join-Path $temporary "release-$arch.json")
+    }
+    Assert-Rejected { & "$PSScriptRoot\Test-ReleaseAssets.ps1" -Directory $temporary -Version 1.0.3 -SignRelease -Thumbprint $thumbprint } "Trusted, timestamped MSI signature required"
+    Assert-Rejected { & "$PSScriptRoot\Test-ReleaseAssets.ps1" -Directory $temporary -Version 1.0.3 } "explicit signing/source intent"
     $oldRef = $env:GITHUB_REF
     try {
         $env:GITHUB_REF = "refs/heads/not-main"

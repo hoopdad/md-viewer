@@ -8,14 +8,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
-if ($PSVersionTable.PSEdition -eq "Core") {
-    $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-Executable", $Executable)
-    if ($UseFileAssociation) { $arguments += "-UseFileAssociation" }
-    & powershell.exe @arguments
-    if ($LASTEXITCODE -ne 0) { throw "Multi-window regression test failed." }
-    return
-}
-
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -88,8 +80,6 @@ function Write-ViewerDiagnostics {
     foreach ($root in @("HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients", "HKCU:\Software\Microsoft\EdgeUpdate\Clients")) {
         if (Test-Path $root) { Get-ChildItem $root | Get-ItemProperty | Select-Object name, pv, location | Format-List | Out-Host }
     }
-    Get-Process | Where-Object { $_.ProcessName -eq "msedgewebview2" } |
-        Select-Object Id, SessionId, Path, MainWindowTitle | Format-List | Out-Host
 }
 
 function Open-TestFile([string] $Path) {
@@ -102,7 +92,10 @@ function Open-TestFile([string] $Path) {
     } else {
         $launcher = Start-Process -FilePath $Executable -ArgumentList "`"$Path`"" -PassThru
         if ($null -ne $script:viewer) {
-            if (!$launcher.WaitForExit(10000)) { throw "Launch forwarding timed out for $Path." }
+            if (!$launcher.WaitForExit(10000)) {
+                Write-Host "Forwarder PID: $($launcher.Id); primary PID: $($script:viewer.Id); exited: $($launcher.HasExited)."
+                throw "Launch forwarding timed out for $Path."
+            }
             if ($launcher.ExitCode -ne 0) { throw "Launch forwarding failed for $Path." }
         }
     }

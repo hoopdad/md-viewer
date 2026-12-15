@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Version,
-    [Parameter(Mandatory)][string] $Directory
+    [Parameter(Mandatory)][string] $Directory,
+    [switch] $SignRelease
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,11 +10,15 @@ $ErrorActionPreference = "Stop"
 $assets = @(Get-ChildItem $Directory -File | Sort-Object Name)
 $expected = @("provenance.jsonl", "SHA256SUMS.txt")
 foreach ($arch in @("x64", "arm64")) {
-    $expected += @("md-viewer-setup-$arch.msi", "sbom-$arch.spdx.json", "inventory-$arch.json", "verification-$arch.json", "runtime-$arch.json")
+    $expected += @("md-viewer-setup-$arch.msi", "sbom-$arch.spdx.json", "inventory-$arch.json", "verification-$arch.json", "runtime-$arch.json", "release-$arch.json")
 }
 if (Compare-Object @($expected | Sort-Object) @($assets.Name | Sort-Object)) { throw "Unexpected final release assets." }
 $tag = "v$Version"
-gh release create $tag --repo hoopdad/md-viewer --target $env:GITHUB_SHA --title "md-viewer $Version" --generate-notes --draft
+$label = if ($SignRelease) { "SIGNED" } else { "UNSIGNED" }
+$notes = if ($SignRelease) { "Trusted timestamped signatures verified. See release records, checksums, SBOMs and provenance." } else {
+    "UNSIGNED release: installers are not code-signed. Windows may show unknown-publisher or SmartScreen warnings. Verify SHA-256 checksums and provenance and follow your organization's software policy."
+}
+gh release create $tag --repo hoopdad/md-viewer --target $env:GITHUB_SHA --title "md-viewer $Version ($label)" --notes $notes --generate-notes --draft
 if ($LASTEXITCODE -ne 0) { throw "Draft creation uncertain/failed; inspect GitHub before retrying." }
 gh release upload $tag --repo hoopdad/md-viewer @($assets.FullName)
 if ($LASTEXITCODE -ne 0) { throw "Draft upload uncertain/failed; preserve draft for inspection. Never clobber." }

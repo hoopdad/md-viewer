@@ -31,8 +31,8 @@ or keep project docs side by side, without launching a full editor.
 
 **Security maintenance:** 1.0.2 bundles the now out-of-support .NET 8 runtime.
 The source migration to .NET 10 does not update this existing installer.
-See [security status](SECURITY.md); a signed, supported replacement is gated
-on release qualification and genuine signing credentials.
+See [security status](SECURITY.md); a supported replacement is gated on release
+qualification. Unsigned releases must be explicitly labeled; signing is optional.
 
 **No build tools required.** Download the installer for your Windows system
 from the [1.0.2 release](https://github.com/hoopdad/md-viewer/releases/tag/v1.0.2):
@@ -189,9 +189,10 @@ Windows-on-Arm emulation.
 Product and assembly versions are set in `Directory.Build.props`; the WiX
 package consumes that same version. Actions tests/audits source, builds native
 x64/ARM64 candidates, scans real component SBOMs, and monitors published MSIs
-daily. Public releases require reviewed main, genuine timestamped code signing,
-native qualification and exact checksummed assets; unsigned CI candidates are
-not public releases. See the [release security runbook](docs/release-security.md).
+daily. Public releases require reviewed main, native qualification, exact
+checksummed assets and provenance. Signing is optional: unsigned releases are
+clearly labeled; requested signing fails closed without genuine credentials.
+CI candidates are not public releases. See the [release security runbook](docs/release-security.md).
 Build outputs are ignored by Git.
 
 ### App icon
