@@ -91,6 +91,7 @@ function Open-TestFile([string] $Path) {
         if ($launcher.ExitCode -ne 0) { throw "Shell launch failed for $Path." }
     } else {
         $launcher = Start-Process -FilePath $Executable -ArgumentList "`"$Path`"" -PassThru
+        $script:launchers.Add($launcher)
         if ($null -ne $script:viewer) {
             if (!$launcher.WaitForExit(10000)) {
                 Write-Host "Forwarder PID: $($launcher.Id); primary PID: $($script:viewer.Id); exited: $($launcher.HasExited)."
@@ -138,20 +139,24 @@ $z = Join-Path $testDirectory "z.markdown"
 [IO.File]::WriteAllText($y, "# Multi-window Y`n`nSecond document.")
 [IO.File]::WriteAllText($z, "# Multi-window Z`n`nThird document.")
 $script:viewer = $null
+$script:launchers = [Collections.Generic.List[Diagnostics.Process]]::new()
 
 try {
     Open-TestFile $x
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     do {
         $processes = @(Get-ViewerProcess)
-        if ($processes.Count -eq 1) {
+        # A visible WPF shell proves mutex ownership; an OS process alone may
+        # still lose initialization to the next launch on a cold machine.
+        if ($processes.Count -eq 1 -and $processes[0].Path -eq $Executable -and
+            @([ViewerTestWindows]::ForProcess($processes[0].Id)).Count -gt 0) {
             $script:viewer = $processes[0]
             break
         }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($null -eq $script:viewer -or $script:viewer.Path -ne $Executable) {
-        throw "The launch did not start the requested executable: $Executable."
+        throw "The launch did not create its first viewer window: $Executable."
     }
     $null = $script:viewer.Handle
 
@@ -182,8 +187,14 @@ try {
     Write-ViewerDiagnostics
     throw
 } finally {
-    if ($null -ne $script:viewer -and !$script:viewer.HasExited) {
-        Stop-Process -Id $script:viewer.Id
+    $owned = $script:launchers.ToArray()
+    if ($null -ne $script:viewer) { $owned += $script:viewer }
+    foreach ($launcher in @($owned | Sort-Object Id -Unique)) {
+        if (!$launcher.HasExited) {
+            Stop-Process -Id $launcher.Id
+            if (!$launcher.WaitForExit(10000)) { throw "Owned test process $($launcher.Id) did not exit." }
+        }
+        $launcher.Dispose()
     }
     Remove-Item -LiteralPath $x, $y, $z -Force
     Remove-Item -LiteralPath $testDirectory -Force
