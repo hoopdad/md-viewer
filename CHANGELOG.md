@@ -56,7 +56,7 @@ First public release of md-viewer, a read-only Markdown viewer for Windows.
 ### Release notes
 
 Install the MSI matching your Windows architecture. See
-[installation instructions](README.md#install-102) for prerequisites,
+[installation instructions](README.md#install) for prerequisites,
 file associations, uninstalling, and SHA-256 verification.
 
 The installers are unsigned. Files larger than 8 MiB are not supported.

@@ -90,6 +90,10 @@ jobs:
         if: always()
         with:
           name: published-${{ matrix.arch }}-audit
-          path: artifacts
+          path: |
+            artifacts/**/*.json
+            artifacts/**/*.jsonl
+            artifacts/**/*.log
+            artifacts/**/SHA256SUMS.txt
           retention-days: 30
           if-no-files-found: error
