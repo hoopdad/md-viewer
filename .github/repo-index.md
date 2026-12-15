@@ -1,6 +1,8 @@
 # Repository index
 
-Freshness: `c1d30e8`, plus release smoke-test forwarding synchronization (2026-11-25). No paths added or deleted.
+Freshness: `7e1aeea`, plus .NET 10 and release security maintenance (2026-12-15).
+Added `global.json`, `SECURITY.md`, `.github/dependabot.yml`, three Actions
+workflows, `docs/release-security.md`, and security/installer verification scripts.
 
 ## Functional areas
 
@@ -8,6 +10,8 @@ Freshness: `c1d30e8`, plus release smoke-test forwarding synchronization (2026-1
 - Markdown loading and rendering: bounded file reads, title detection, Markdig parsing, sanitization, local-image and local-Markdown-link resolution, HTML generation, and metrics in `src\MdViewer.Core\MarkdownFileLoader.cs`, `MarkdownRenderer.cs`, `MarkdownDocument.cs`, and `RenderedMarkdown.cs`.
 - Editor integration: editor preferences and process launch in `src\MdViewer.App\EditorLauncher.cs`, `EditorSettingsWindow.xaml*`, and `src\MdViewer.Core\EditorSettingsStore.cs`.
 - Packaging and shell registration: native self-contained x64 and ARM64 Windows publishing in `scripts\Build-Installer.ps1`; architecture-parameterized WiX installer sources in `installer\MdViewer.Installer`.
+- Security/release automation: `.github\workflows\security.yml` (PR/main audits, tests, CodeQL, native candidates), `monitor.yml` (daily source and shipped MSI checks), `release.yml` (main-only immutable release, explicitly unsigned by default, signing only when requested); weekly update PRs in `.github\dependabot.yml`.
+- Supply-chain verification: `scripts\Test-Dependencies.ps1` (configured-feed health, NuGet updates/CVEs, physical WiX deps), `Install-ScanTools.ps1` (checksum pins), `Scan-Payload.ps1` (Syft/Grype and complete file inventory), `Test-RuntimeSupport.ps1` (actual runtime servicing/lifecycle), `Test-Installer.ps1` (MSI/PE/hash checks), `Get-PublishedRelease.ps1` (release custody), `Sign-Release.ps1` and `Test-ReleaseAssets.ps1` (signed publication contract).
 - Product, installation, and release notes: `README.md`, `CHANGELOG.md`, and `docs\ARCHITECTURE.md`; README campaign artwork in `docs\assets\md-viewer-hero.png`.
 
 ## Technical layers and dependency flow
@@ -30,6 +34,8 @@ Freshness: `c1d30e8`, plus release smoke-test forwarding synchronization (2026-1
 - Security invariants: `docs\ARCHITECTURE.md`, renderer tests, and WebView settings/event handlers in `MainWindow.xaml.cs`.
 - Installer/publish behavior: `scripts\Build-Installer.ps1`, `installer\MdViewer.Installer`.
 - Release version: `Directory.Build.props` supplies `Version` to app/core assemblies and the WiX `ProductVersion` constant.
+- Runtime/SDK: .NET 10 targets, compatible stable SDK selection in `global.json`; installer build explicitly selects current official .NET 10 servicing runtime, not the SDK's default pack version. Runbook and signing blockers: `docs\release-security.md`, `SECURITY.md`.
+- Publication identity and custody: `Test-ReleaseIdentity.ps1` and `Publish-Release.ps1` enforce reviewed main, fresh versions, draft read-back and immutable publication; `Test-SecurityScripts.ps1` covers asset-whitelist and branch/version rejection gates.
 - README/download experience: benefits, current release links, install/use/source-build instructions in `README.md`; keep its local hero image under `docs\assets` so it renders offline in the viewer as well as on GitHub. Distinguish unreleased source features from installer capabilities using `CHANGELOG.md`.
 - Windows execution/DPI compatibility: tracked `src\MdViewer.App\app.manifest`.
 
@@ -39,7 +45,7 @@ Freshness: `c1d30e8`, plus release smoke-test forwarding synchronization (2026-1
 - Core behavior is tested with xUnit in `tests\MdViewer.Core.Tests`; rendering/security coverage is concentrated in `MarkdownRendererTests.cs`, and file I/O coverage in `MarkdownFileLoaderTests.cs`.
 - The package-free launch coordinator is linked into core tests for concurrent forwarding and acknowledgement coverage. A secondary process exits successfully only after the primary handles its launch request.
 - Repeatable renderer timing and allocation scenarios live in the package-free console project `tests\MdViewer.Performance`.
-- Windows shell/window lifecycle regression: `scripts\Test-MultiWindow.ps1 -Executable <app.exe>`; pass `-UseFileAssociation` to exercise `cmd /c start` with installed associations. Requires an interactive Windows desktop and no existing viewer windows; checks document titles, duplicates, independent closing, forwarding after the original closes, and last-window process exit.
+- Windows shell/window lifecycle regression: native PowerShell 7 `scripts\Test-MultiWindow.ps1 -Executable <app.exe>`; pass `-UseFileAssociation` to exercise `cmd /c start` with installed associations. Requires an interactive Windows desktop and no existing viewer windows; checks document titles, duplicates, independent closing, forwarding after the original closes, and last-window process exit. Do not redirect ARM64 execution into legacy Windows PowerShell.
 - The lifecycle test waits for secondary launchers to exit successfully before asserting one shared process; document rendering can finish before the forwarding process exits, especially under emulation.
 - Standard validation: `dotnet restore MdViewer.slnx --locked-mode`, `dotnet test MdViewer.slnx -c Release --no-restore`, and `dotnet build MdViewer.slnx -c Release --no-restore`; scan dependencies with `dotnet list MdViewer.slnx package --vulnerable --include-transitive`.
 - Preserve the read-only, no-network, deny-by-default rendering model when changing performance-sensitive code.

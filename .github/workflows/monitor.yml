@@ -1,0 +1,95 @@
+name: Daily component monitoring
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  source:
+    name: Current source audit
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: .\scripts\Test-Dependencies.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: current-source-audit
+          path: artifacts/audit
+          if-no-files-found: error
+  report:
+    name: Stable maintenance alert
+    needs: [source, published]
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Update one bot-owned maintenance issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RESULT: ${{ needs.source.result }}
+          PUBLISHED_RESULT: ${{ needs.published.result }}
+        run: |
+          $title = "Release security maintenance"
+          $issues = gh issue list --repo hoopdad/md-viewer --state open --search "`"$title`" in:title" --json number,title,author | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Cannot query existing alert." }
+          $issue = @($issues | Where-Object { $_.title -ceq $title -and $_.author.is_bot -and $_.author.login -eq "app/github-actions" })
+          if ($issue.Count -gt 1) { throw "Duplicate maintenance issues require owner reconciliation." }
+          if ($env:SOURCE_RESULT -eq "success" -and $env:PUBLISHED_RESULT -eq "success") {
+            if ($issue.Count -eq 1) {
+              gh issue close $issue[0].number --repo hoopdad/md-viewer --comment "Source and published component checks passed: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+              if ($LASTEXITCODE -ne 0) { throw "Cannot close resolved alert." }
+            }
+          } else {
+            $body = "Current source: $env:SOURCE_RESULT. Published installers: $env:PUBLISHED_RESULT.`n`nEvidence: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID`n`nInspect retained advisory, runtime, SBOM and feed reports. Source migration does not repair installed releases. Replacements require reviewed main and verified immutable publication; unsigned releases must be clearly labeled."
+            if ($issue.Count -eq 1) { gh issue edit $issue[0].number --repo hoopdad/md-viewer --body $body }
+            else { gh issue create --repo hoopdad/md-viewer --title $title --body $body }
+            if ($LASTEXITCODE -ne 0) { throw "Cannot publish maintenance alert." }
+          }
+  published:
+    name: Published ${{ matrix.arch }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download exact latest supported release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\scripts\Get-PublishedRelease.ps1 -Architecture ${{ matrix.arch }} -OutputDirectory artifacts\release
+      - name: Extract and inspect deployed runtime
+        id: extract
+        run: |
+          .\scripts\Test-Installer.ps1 -Installer artifacts\release\md-viewer-setup-${{ matrix.arch }}.msi `
+            -Architecture ${{ matrix.arch }} -OutputDirectory artifacts\verification
+      - run: .\scripts\Install-ScanTools.ps1
+      - name: Published component CVEs
+        run: .\scripts\Scan-Payload.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\scan
+      - name: Published runtime support
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: .\scripts\Test-RuntimeSupport.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\runtime
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: published-${{ matrix.arch }}-audit
+          path: artifacts
+          retention-days: 30
+          if-no-files-found: error

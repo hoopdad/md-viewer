@@ -8,14 +8,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
-if ($PSVersionTable.PSEdition -eq "Core") {
-    $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-Executable", $Executable)
-    if ($UseFileAssociation) { $arguments += "-UseFileAssociation" }
-    & powershell.exe @arguments
-    if ($LASTEXITCODE -ne 0) { throw "Multi-window regression test failed." }
-    return
-}
-
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -45,7 +37,7 @@ public static class ViewerTestWindows
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
-    public static Window[] ForProcess(int processId)
+    public static Window[] ForProcess(int processId, bool allClasses = false)
     {
         var windows = new List<Window>();
         EnumWindows((window, parameter) =>
@@ -56,7 +48,7 @@ public static class ViewerTestWindows
             {
                 var name = new StringBuilder(256);
                 GetClassName(window, name, name.Capacity);
-                if (name.ToString().StartsWith("HwndWrapper[", StringComparison.Ordinal))
+                if (allClasses || name.ToString().StartsWith("HwndWrapper[", StringComparison.Ordinal))
                 {
                     var title = new StringBuilder(1024);
                     GetWindowText(window, title, title.Capacity);
@@ -80,6 +72,16 @@ function Get-ViewerProcess {
     @(Get-Process | Where-Object { $_.ProcessName -eq "md-viewer" })
 }
 
+function Write-ViewerDiagnostics {
+    foreach ($process in @(Get-ViewerProcess)) {
+        $process | Select-Object Id, Path, SessionId, MainWindowTitle, Responding, CPU | Format-List | Out-Host
+        [ViewerTestWindows]::ForProcess($process.Id, $true) | Format-List | Out-Host
+    }
+    foreach ($root in @("HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients", "HKCU:\Software\Microsoft\EdgeUpdate\Clients")) {
+        if (Test-Path $root) { Get-ChildItem $root | Get-ItemProperty | Select-Object name, pv, location | Format-List | Out-Host }
+    }
+}
+
 function Open-TestFile([string] $Path) {
     if ($UseFileAssociation) {
         $waitForForwarder = if ($null -ne $script:viewer) { "/wait " } else { "" }
@@ -89,8 +91,12 @@ function Open-TestFile([string] $Path) {
         if ($launcher.ExitCode -ne 0) { throw "Shell launch failed for $Path." }
     } else {
         $launcher = Start-Process -FilePath $Executable -ArgumentList "`"$Path`"" -PassThru
+        $script:launchers.Add($launcher)
         if ($null -ne $script:viewer) {
-            if (!$launcher.WaitForExit(10000)) { throw "Launch forwarding timed out for $Path." }
+            if (!$launcher.WaitForExit(10000)) {
+                Write-Host "Forwarder PID: $($launcher.Id); primary PID: $($script:viewer.Id); exited: $($launcher.HasExited)."
+                throw "Launch forwarding timed out for $Path."
+            }
             if ($launcher.ExitCode -ne 0) { throw "Launch forwarding failed for $Path." }
         }
     }
@@ -133,20 +139,24 @@ $z = Join-Path $testDirectory "z.markdown"
 [IO.File]::WriteAllText($y, "# Multi-window Y`n`nSecond document.")
 [IO.File]::WriteAllText($z, "# Multi-window Z`n`nThird document.")
 $script:viewer = $null
+$script:launchers = [Collections.Generic.List[Diagnostics.Process]]::new()
 
 try {
     Open-TestFile $x
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     do {
         $processes = @(Get-ViewerProcess)
-        if ($processes.Count -eq 1) {
+        # A visible WPF shell proves mutex ownership; an OS process alone may
+        # still lose initialization to the next launch on a cold machine.
+        if ($processes.Count -eq 1 -and $processes[0].Path -eq $Executable -and
+            @([ViewerTestWindows]::ForProcess($processes[0].Id)).Count -gt 0) {
             $script:viewer = $processes[0]
             break
         }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($null -eq $script:viewer -or $script:viewer.Path -ne $Executable) {
-        throw "The launch did not start the requested executable: $Executable."
+        throw "The launch did not create its first viewer window: $Executable."
     }
     $null = $script:viewer.Handle
 
@@ -173,9 +183,18 @@ try {
         throw "The viewer exited with code $($script:viewer.ExitCode)."
     }
     Write-Host "PASS: two-file opens, duplicate opens, document titles, independent closing, .markdown opens, shared process, and last-window exit."
+} catch {
+    Write-ViewerDiagnostics
+    throw
 } finally {
-    if ($null -ne $script:viewer -and !$script:viewer.HasExited) {
-        Stop-Process -Id $script:viewer.Id
+    $owned = $script:launchers.ToArray()
+    if ($null -ne $script:viewer) { $owned += $script:viewer }
+    foreach ($launcher in @($owned | Sort-Object Id -Unique)) {
+        if (!$launcher.HasExited) {
+            Stop-Process -Id $launcher.Id
+            if (!$launcher.WaitForExit(10000)) { throw "Owned test process $($launcher.Id) did not exit." }
+        }
+        $launcher.Dispose()
     }
     Remove-Item -LiteralPath $x, $y, $z -Force
     Remove-Item -LiteralPath $testDirectory -Force
