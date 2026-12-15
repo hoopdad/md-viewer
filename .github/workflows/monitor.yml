@@ -1,6 +1,5 @@
 name: Daily component monitoring
 on:
-  pull_request:
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:

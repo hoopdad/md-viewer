@@ -9,7 +9,7 @@ action pins, bounded jobs, locked restores, and no credentials in PR builds.
 | Workflow | Trigger | Contract |
 | --- | --- | --- |
 | Security and candidates | PR, main push, manual | Source audit/tests, C# CodeQL, native x64 and ARM64 unsigned MSI candidates |
-| Daily component monitoring | Daily 09:23 UTC, manual, PR validation | Current source and latest stable published MSI audits; one bot-owned maintenance issue on default-branch/manual failures |
+| Daily component monitoring | Daily 09:23 UTC, manual | Current source and latest stable published MSI audits; one bot-owned maintenance issue on default-branch/manual failures |
 | Verified release | Manual on reviewed main only | Existing new product version, successful main security run, protected `release-signing` approval, explicit signing mode, rescanned payloads, attestation, new immutable release |
 | Dependabot | Weekly | NuGet and Actions update PRs; lockfile changes reviewed with normal checks |
 
