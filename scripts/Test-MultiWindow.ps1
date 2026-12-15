@@ -45,7 +45,7 @@ public static class ViewerTestWindows
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
-    public static Window[] ForProcess(int processId)
+    public static Window[] ForProcess(int processId, bool allClasses = false)
     {
         var windows = new List<Window>();
         EnumWindows((window, parameter) =>
@@ -56,7 +56,7 @@ public static class ViewerTestWindows
             {
                 var name = new StringBuilder(256);
                 GetClassName(window, name, name.Capacity);
-                if (name.ToString().StartsWith("HwndWrapper[", StringComparison.Ordinal))
+                if (allClasses || name.ToString().StartsWith("HwndWrapper[", StringComparison.Ordinal))
                 {
                     var title = new StringBuilder(1024);
                     GetWindowText(window, title, title.Capacity);
@@ -78,6 +78,18 @@ public static class ViewerTestWindows
 
 function Get-ViewerProcess {
     @(Get-Process | Where-Object { $_.ProcessName -eq "md-viewer" })
+}
+
+function Write-ViewerDiagnostics {
+    foreach ($process in @(Get-ViewerProcess)) {
+        $process | Select-Object Id, Path, SessionId, MainWindowTitle, Responding, CPU | Format-List | Out-Host
+        [ViewerTestWindows]::ForProcess($process.Id, $true) | Format-List | Out-Host
+    }
+    foreach ($root in @("HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients", "HKCU:\Software\Microsoft\EdgeUpdate\Clients")) {
+        if (Test-Path $root) { Get-ChildItem $root | Get-ItemProperty | Select-Object name, pv, location | Format-List | Out-Host }
+    }
+    Get-Process | Where-Object { $_.ProcessName -eq "msedgewebview2" } |
+        Select-Object Id, SessionId, Path, MainWindowTitle | Format-List | Out-Host
 }
 
 function Open-TestFile([string] $Path) {
@@ -173,6 +185,9 @@ try {
         throw "The viewer exited with code $($script:viewer.ExitCode)."
     }
     Write-Host "PASS: two-file opens, duplicate opens, document titles, independent closing, .markdown opens, shared process, and last-window exit."
+} catch {
+    Write-ViewerDiagnostics
+    throw
 } finally {
     if ($null -ne $script:viewer -and !$script:viewer.HasExited) {
         Stop-Process -Id $script:viewer.Id

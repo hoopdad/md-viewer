@@ -109,6 +109,6 @@ foreach ($file in $deps) {
 }
 if ($components.Count -eq 0) { throw "No physical WiX tool components audited." }
 $components | ConvertTo-Json -Depth 20 | Set-Content "$OutputDirectory\wix-tool-components.json"
-$toolFindings | ConvertTo-Json -Depth 10 | Set-Content "$OutputDirectory\wix-tool-findings.json"
+ConvertTo-Json -InputObject @($toolFindings) -Depth 10 | Set-Content "$OutputDirectory\wix-tool-findings.json"
 if (@($toolFindings | Where-Object { $_.severity -ge 2 }).Count) { throw "High/critical advisory in physical WiX tool assets; see wix-tool-findings.json." }
 Write-Host "PASS: direct/transitive NuGet audit and fresh advisory service."
