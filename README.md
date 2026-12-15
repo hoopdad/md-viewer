@@ -31,11 +31,12 @@ or keep project docs side by side, without launching a full editor.
 
 **Security maintenance:** releases 1.0.0 through 1.0.2 have been withdrawn
 because they bundle the out-of-support .NET 8 runtime. Source migration does not
-update installed copies. Version 1.0.3 is the prepared .NET 10 LTS replacement;
+update installed copies. Version 1.0.4 is the prepared .NET 10 LTS replacement;
 publication is pending owner authorization. The latest-release links resolve
 only after a replacement is published, not to the withdrawn installers.
 See [security status](SECURITY.md). Unsigned releases must be explicitly labeled;
-signing is optional.
+signing is optional. Version 1.0.3 remains an unpublished recovery draft after
+the first publication attempt failed closed; its version will not be reused.
 
 **No build tools required.** Download the installer for your Windows system
 from the [latest completed release](https://github.com/hoopdad/md-viewer/releases/latest)
@@ -78,7 +79,7 @@ use **Open with > Choose another app** or **Settings > Apps > Default apps**.
 The installer does not override a protected user-selected default.
 
 **Upgrading development builds:** If you installed an unreleased MSI labeled
-1.1.0, 1.2.0, or 1.3.0, uninstall it before installing 1.0.3; Windows Installer
+1.1.0, 1.2.0, or 1.3.0, uninstall it before installing 1.0.4; Windows Installer
 blocks that version downgrade.
 
 **Uninstalling:** Use **Settings > Apps > Installed apps** (Windows 11) or

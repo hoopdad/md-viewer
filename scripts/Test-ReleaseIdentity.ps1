@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Version,
-    [switch] $DraftAlreadyCreated
+    [switch] $DraftAlreadyCreated,
+    [long] $DraftReleaseId
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,8 +17,10 @@ if ($LASTEXITCODE -ne 0) { throw "Cannot check version tag." }
 $exact = @($refs | Where-Object { $_.ref -ceq "refs/tags/v$Version" })
 if (!$DraftAlreadyCreated -and $exact.Count) { throw "Version tag already exists." }
 if ($DraftAlreadyCreated) {
-    $draft = gh api "repos/hoopdad/md-viewer/releases/tags/v$Version" | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or !$draft.draft -or $draft.target_commitish -cne $env:GITHUB_SHA -or
+    if ($DraftReleaseId -le 0) { throw "Verified draft release ID required." }
+    $draft = gh api "repos/hoopdad/md-viewer/releases/$DraftReleaseId" | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $draft.id -ne $DraftReleaseId -or !$draft.draft -or
+        $draft.tag_name -cne "v$Version" -or $draft.target_commitish -cne $env:GITHUB_SHA -or
         @($exact | Where-Object { $_.object.sha -cne $env:GITHUB_SHA }).Count) { throw "Draft/tag source identity changed." }
 }
 $history = gh api --paginate --slurp "repos/hoopdad/md-viewer/releases?per_page=100" | ConvertFrom-Json -NoEnumerate
