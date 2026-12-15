@@ -29,6 +29,11 @@ or keep project docs side by side, without launching a full editor.
 
 ## Install 1.0.2
 
+**Security maintenance:** 1.0.2 bundles the now out-of-support .NET 8 runtime.
+The source migration to .NET 10 does not update this existing installer.
+See [security status](SECURITY.md); a signed, supported replacement is gated
+on release qualification and genuine signing credentials.
+
 **No build tools required.** Download the installer for your Windows system
 from the [1.0.2 release](https://github.com/hoopdad/md-viewer/releases/tag/v1.0.2):
 
@@ -108,11 +113,11 @@ new viewer window. See the [changelog](CHANGELOG.md) for release notes.
 ### Prerequisites
 
 - Windows and [Git](https://git-scm.com/downloads/win).
-- The [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- The [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) or a compatible later stable SDK
   (the solution uses `.slnx`) and access to your configured NuGet feeds.
 - [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)
   to run the app.
-- The [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+- The [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
   to run the framework-dependent build below. The self-contained MSI bundles it.
 
 ### Download, build, and run
@@ -128,7 +133,7 @@ dotnet run --project src\MdViewer.App -c Release --no-build
 ```
 
 The app executable is
-`src\MdViewer.App\bin\Release\net8.0-windows\md-viewer.exe`.
+`src\MdViewer.App\bin\Release\net10.0-windows\md-viewer.exe`.
 Try opening [the sample document](docs/SAMPLE.md) or this README.
 
 ### Tests and performance
@@ -138,7 +143,7 @@ After restoring and building:
 ```powershell
 dotnet test MdViewer.slnx -c Release --no-build --no-restore
 dotnet list MdViewer.slnx package --vulnerable --include-transitive
-.\scripts\Test-MultiWindow.ps1 -Executable .\src\MdViewer.App\bin\Release\net8.0-windows\md-viewer.exe
+.\scripts\Test-MultiWindow.ps1 -Executable .\src\MdViewer.App\bin\Release\net10.0-windows\md-viewer.exe
 ```
 
 Close existing viewer windows before the desktop regression test. To test
@@ -182,10 +187,12 @@ Windows-on-Arm emulation.
 ## Development and releases
 
 Product and assembly versions are set in `Directory.Build.props`; the WiX
-package consumes that same version. Before publishing, validate both MSI
-versions and architecture payloads, smoke-test the app, and attach both installers
-and their SHA-256 checksums to the matching GitHub release. Build outputs are ignored by Git;
-GitHub release assets preserve the downloadable binaries.
+package consumes that same version. Actions tests/audits source, builds native
+x64/ARM64 candidates, scans real component SBOMs, and monitors published MSIs
+daily. Public releases require reviewed main, genuine timestamped code signing,
+native qualification and exact checksummed assets; unsigned CI candidates are
+not public releases. See the [release security runbook](docs/release-security.md).
+Build outputs are ignored by Git.
 
 ### App icon
 

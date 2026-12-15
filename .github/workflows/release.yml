@@ -1,0 +1,154 @@
+name: Signed release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing reviewed main product version (new major.minor.patch)
+        required: true
+        type: string
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  validate:
+    name: Reviewed main and new version
+    runs-on: windows-2025
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate release identity and prior checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          .\scripts\Test-ReleaseIdentity.ps1 -Version $env:RELEASE_VERSION
+  signed:
+    name: Sign ${{ matrix.arch }}
+    needs: validate
+    environment: release-signing
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and execute only before key import
+        run: |
+          .\scripts\Test-Dependencies.ps1
+          .\scripts\Build-Installer.ps1 -Architecture ${{ matrix.arch }}
+          dotnet test MdViewer.slnx -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
+          .\scripts\Test-MultiWindow.ps1 -Executable artifacts\publish\win-${{ matrix.arch }}\md-viewer.exe
+      - name: Require real code-signing credentials
+        env:
+          PFX: ${{ secrets.RELEASE_SIGNING_PFX_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_SIGNING_PFX_PASSWORD }}
+          EXPECTED_SIGNER: ${{ vars.RELEASE_SIGNER_THUMBPRINT }}
+        run: |
+          if (!$env:PFX -or !$env:PASSWORD -or $env:EXPECTED_SIGNER -notmatch '^[A-Fa-f0-9]{40}$') { throw "Publication BLOCKED: trusted signing credentials and signer thumbprint are not configured." }
+          $path = "$env:RUNNER_TEMP\signing.pfx"
+          $existing = @(Get-ChildItem Cert:\CurrentUser\My | ForEach-Object { $_.Thumbprint })
+          if ($env:EXPECTED_SIGNER -in $existing) { throw "Signer already exists on runner; do not overwrite." }
+          try {
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:PFX))
+            $imported = @(Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force))
+            if ($imported.Count -ne 1 -or $imported[0].Thumbprint -ne $env:EXPECTED_SIGNER) { throw "Unexpected signer." }
+            $env:PFX = $null
+            $env:PASSWORD = $null
+            .\scripts\Build-Installer.ps1 -Architecture ${{ matrix.arch }} -SkipPublish -SigningCertificateThumbprint $env:EXPECTED_SIGNER
+          } finally {
+            try {
+              foreach ($cert in @(Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -notin $existing })) {
+                if ($cert.HasPrivateKey) { Remove-Item $cert.PSPath -DeleteKey -Force }
+                else { Remove-Item $cert.PSPath -Force }
+              }
+            } finally {
+              if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+            }
+          }
+      - run: |
+          .\scripts\Test-Installer.ps1 -Installer installer\MdViewer.Installer\bin\${{ matrix.arch }}\Release\md-viewer-setup-${{ matrix.arch }}.msi `
+            -Architecture ${{ matrix.arch }} -OutputDirectory artifacts\verification -ComparePayload artifacts\publish\win-${{ matrix.arch }}
+          .\scripts\Test-MultiWindow.ps1 -Executable "$(Get-Content artifacts\verification\payload-path.txt)\md-viewer.exe"
+      - run: .\scripts\Install-ScanTools.ps1
+      - run: |
+          .\scripts\Scan-Payload.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\scan
+          .\scripts\Test-RuntimeSupport.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\runtime
+          New-Item release -ItemType Directory | Out-Null
+          Copy-Item installer\MdViewer.Installer\bin\${{ matrix.arch }}\Release\md-viewer-setup-${{ matrix.arch }}.msi release
+          Copy-Item artifacts\scan\sbom.spdx.json release\sbom-${{ matrix.arch }}.spdx.json
+          Copy-Item artifacts\scan\payload-inventory.json release\inventory-${{ matrix.arch }}.json
+          Copy-Item artifacts\verification\installer-verification.json release\verification-${{ matrix.arch }}.json
+          Copy-Item artifacts\runtime\runtime-support.json release\runtime-${{ matrix.arch }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ matrix.arch }}
+          path: release
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: signing-evidence-${{ matrix.arch }}
+          path: artifacts
+  publish:
+    name: Attest and publish exact signed assets
+    needs: signed
+    environment: release-signing
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: signed-*
+          merge-multiple: true
+          path: release
+      - name: Enforce exact signed asset contract
+        env:
+          EXPECTED_SIGNER: ${{ vars.RELEASE_SIGNER_THUMBPRINT }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: .\scripts\Test-ReleaseAssets.ps1 -Directory release -Version $env:RELEASE_VERSION -Thumbprint $env:EXPECTED_SIGNER
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: provenance
+        with:
+          subject-path: release/*
+      - name: Hash and publish without replacement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          Copy-Item $env:BUNDLE release\provenance.jsonl
+          Get-ChildItem release -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content release\SHA256SUMS.txt
+          .\scripts\Publish-Release.ps1 -Version $env:RELEASE_VERSION -Directory release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: publication-evidence
+          path: |
+            release
+            artifacts

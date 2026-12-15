@@ -1,0 +1,131 @@
+name: Security and candidates
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  source:
+    name: Source audit and tests
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: |
+          dotnet --info
+          .\scripts\Test-SecurityScripts.ps1
+          .\scripts\Test-Dependencies.ps1
+      - run: |
+          dotnet build MdViewer.slnx -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+          dotnet test MdViewer.slnx -c Release --no-build --no-restore --logger trx
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: source-audit
+          path: |
+            artifacts/audit
+            **/TestResults/*.trx
+          if-no-files-found: error
+  codeql:
+    name: CodeQL C#
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: csharp
+          build-mode: manual
+      - run: |
+          dotnet restore MdViewer.slnx --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw "Restore failed." }
+          dotnet build MdViewer.slnx -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "CodeQL build failed." }
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: csharp
+  candidate:
+    name: Candidate ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Native runner and build
+        run: |
+          dotnet --info
+          .\scripts\Build-Installer.ps1 -Architecture ${{ matrix.arch }}
+      - name: Extract and verify exact payload
+        id: extract
+        run: |
+          .\scripts\Test-Installer.ps1 `
+            -Installer installer\MdViewer.Installer\bin\${{ matrix.arch }}\Release\md-viewer-setup-${{ matrix.arch }}.msi `
+            -Architecture ${{ matrix.arch }} -OutputDirectory artifacts\verification `
+            -ComparePayload artifacts\publish\win-${{ matrix.arch }}
+      - name: Native WebView2 smoke
+        run: |
+          $payload = Get-Content artifacts\verification\payload-path.txt
+          .\scripts\Test-MultiWindow.ps1 -Executable "$payload\md-viewer.exe"
+      - name: Install checksum-pinned scanners
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: .\scripts\Install-ScanTools.ps1
+      - name: Component SBOM and CVE scan
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: |
+          .\scripts\Scan-Payload.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\scan
+      - name: Runtime servicing and support
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: |
+          .\scripts\Test-RuntimeSupport.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\runtime
+      - name: Exact candidate checksums
+        if: always()
+        run: |
+          Get-ChildItem artifacts -File -Recurse | Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
+            Sort-Object FullName | ForEach-Object {
+              "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath((Resolve-Path artifacts), $_.FullName))"
+            } | Set-Content artifacts\SHA256SUMS.txt
+          Copy-Item installer\MdViewer.Installer\bin\${{ matrix.arch }}\Release\md-viewer-setup-${{ matrix.arch }}.msi artifacts
+          $file = Get-Item artifacts\md-viewer-setup-${{ matrix.arch }}.msi
+          "$((Get-FileHash $file.FullName).Hash.ToLowerInvariant())  $($file.Name)" | Add-Content artifacts\SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: candidate-${{ matrix.arch }}
+          path: artifacts
+          retention-days: 30
+          if-no-files-found: error
