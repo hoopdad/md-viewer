@@ -50,8 +50,10 @@ end-user machine is outside the MSI and cannot be certified by the SDK scan.
 
 The published audit downloads the latest stable release and verifies both
 GitHub's asset SHA-256 digest and its published checksum manifest. It retains the
-release JSON, exact installer, extracted payload, SBOM, findings, runtime/support
-metadata and extraction log. Never replace this check with a source-only scan or
+release JSON, SBOM, findings, runtime/support metadata and extraction log as
+downloadable JSON/JSONL/log/checksum evidence. Installers and extracted executable
+payloads remain temporary runner inputs, not public monitoring artifacts that
+could redistribute withdrawn releases. Never replace this check with a source-only scan or
 an allowlist for .NET 8. Actions artifacts retain candidates/evidence for 30 days;
 download important incident evidence before expiration. Candidate checksums cover
 retained files. Release checksums cover every published asset except the checksum
@@ -64,7 +66,9 @@ file itself, including the provenance bundle.
    clean results or suppress new findings without an owner-reviewed decision.
 2. Before release, commit a new `major.minor.patch` version in
    `Directory.Build.props` through review on main and await its full successful
-   security/candidate run. Do not reuse the existing 1.0.2 version/tag.
+   security/candidate run. The version must advance all stable release history,
+   including withdrawn drafts; no published latest release is a legitimate state.
+   Only the current source-verified draft is excluded during publication rechecks.
 3. Default mode is **UNSIGNED**, explicitly labeled in the release title, notes
    and per-architecture release records. All build, CVE/support, checksum and
    provenance gates still apply. Merely configuring secrets does not enable

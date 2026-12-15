@@ -7,9 +7,9 @@ or keep project docs side by side, without launching a full editor.
 
 ![md-viewer: Read at full speed. A cinematic cartoon crew celebrates fast opening, rich Markdown, and focused reading.](docs/assets/md-viewer-hero.png)
 
-**[Download for x64](https://github.com/hoopdad/md-viewer/releases/download/v1.0.2/md-viewer-setup-x64.msi)**
-| **[Download for ARM64](https://github.com/hoopdad/md-viewer/releases/download/v1.0.2/md-viewer-setup-arm64.msi)**
-| [Installation](#install-102) | [Build from source](#build-from-source)
+**[Download for x64](https://github.com/hoopdad/md-viewer/releases/latest/download/md-viewer-setup-x64.msi)**
+| **[Download for ARM64](https://github.com/hoopdad/md-viewer/releases/latest/download/md-viewer-setup-arm64.msi)**
+| [Installation](#install) | [Build from source](#build-from-source)
 
 ## Less friction. More reading.
 
@@ -27,22 +27,24 @@ or keep project docs side by side, without launching a full editor.
 - **Local docs stay local.** Relative images load on demand; remote images,
   scripts, and resources outside the document directory tree are blocked.
 
-## Install 1.0.2
+## Install
 
-**Security maintenance:** 1.0.2 bundles the now out-of-support .NET 8 runtime.
-The source migration to .NET 10 does not update this existing installer.
-Version 1.0.3 is being prepared as the supported replacement; it has not yet
-been published. Do not treat the old downloads below as supported .NET 10 builds.
-See [security status](SECURITY.md); a supported replacement is gated on release
-qualification. Unsigned releases must be explicitly labeled; signing is optional.
+**Security maintenance:** releases 1.0.0 through 1.0.2 have been withdrawn
+because they bundle the out-of-support .NET 8 runtime. Source migration does not
+update installed copies. Version 1.0.3 is the prepared .NET 10 LTS replacement;
+publication is pending owner authorization. The latest-release links resolve
+only after a replacement is published, not to the withdrawn installers.
+See [security status](SECURITY.md). Unsigned releases must be explicitly labeled;
+signing is optional.
 
 **No build tools required.** Download the installer for your Windows system
-from the [1.0.2 release](https://github.com/hoopdad/md-viewer/releases/tag/v1.0.2):
+from the [latest completed release](https://github.com/hoopdad/md-viewer/releases/latest)
+once the replacement is published:
 
 | Windows system type | Installer |
 | --- | --- |
-| x64 (Intel or AMD) | [md-viewer-setup-x64.msi](https://github.com/hoopdad/md-viewer/releases/download/v1.0.2/md-viewer-setup-x64.msi) |
-| ARM64 (Windows on Arm) | [md-viewer-setup-arm64.msi](https://github.com/hoopdad/md-viewer/releases/download/v1.0.2/md-viewer-setup-arm64.msi) |
+| x64 (Intel or AMD) | [md-viewer-setup-x64.msi](https://github.com/hoopdad/md-viewer/releases/latest/download/md-viewer-setup-x64.msi) |
+| ARM64 (Windows on Arm) | [md-viewer-setup-arm64.msi](https://github.com/hoopdad/md-viewer/releases/latest/download/md-viewer-setup-arm64.msi) |
 
 1. **Check your system.** Find your architecture in
    **Settings > System > About > System type**.
@@ -51,7 +53,7 @@ from the [1.0.2 release](https://github.com/hoopdad/md-viewer/releases/tag/v1.0.
    Linux, and macOS are not supported.
 2. **Check WebView2.** The [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)
    is required and is normally present on Windows 11. Install it from Microsoft
-   if the app reports it missing. The MSI bundles the matching .NET 8 runtime;
+   if the app reports it missing. The replacement MSI bundles the matching .NET 10 runtime;
    no separate .NET installation is needed.
 3. **Run the installer.** Close existing md-viewer windows, double-click the
    matching MSI, and complete setup. Installation is per-user, without an
@@ -61,7 +63,7 @@ from the [1.0.2 release](https://github.com/hoopdad/md-viewer/releases/tag/v1.0.
 
 **Download verification:** Release installers are **not code-signed**; Windows
 may show an unknown-publisher or SmartScreen warning. Compare the downloaded
-file's hash with the release's [SHA256SUMS.txt](https://github.com/hoopdad/md-viewer/releases/download/v1.0.2/SHA256SUMS.txt)
+file's hash with the release's [SHA256SUMS.txt](https://github.com/hoopdad/md-viewer/releases/latest/download/SHA256SUMS.txt)
 and follow your organization's software policy:
 
 ```powershell
@@ -76,7 +78,7 @@ use **Open with > Choose another app** or **Settings > Apps > Default apps**.
 The installer does not override a protected user-selected default.
 
 **Upgrading development builds:** If you installed an unreleased MSI labeled
-1.1.0, 1.2.0, or 1.3.0, uninstall it before installing 1.0.2; Windows Installer
+1.1.0, 1.2.0, or 1.3.0, uninstall it before installing 1.0.3; Windows Installer
 blocks that version downgrade.
 
 **Uninstalling:** Use **Settings > Apps > Installed apps** (Windows 11) or

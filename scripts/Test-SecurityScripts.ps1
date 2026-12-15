@@ -42,7 +42,50 @@ try {
         Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version '1.0.3;command' } "Invalid version"
         Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version '01.0.3' } "Invalid version"
     } finally { $env:GITHUB_REF = $oldRef }
-    Write-Host "PASS: missing/extra/nested release assets, branch and version-injection gates."
+    $oldRef = $env:GITHUB_REF
+    $oldSha = $env:GITHUB_SHA
+    try {
+        $env:GITHUB_REF = "refs/heads/main"
+        $env:GITHUB_SHA = "1" * 40
+        $fixture = @{ history = @(); draft = $null; failHistory = $false; secondPage = @() }
+        function gh {
+            $global:LASTEXITCODE = 0
+            $endpoint = @($args | Where-Object { $_ -like "repos/*" })[0]
+            switch -Wildcard ($endpoint) {
+                "*/commits/main" { $env:GITHUB_SHA }
+                "*/git/matching-refs/*" { "[]" }
+                "*/releases/tags/*" { $fixture.draft | ConvertTo-Json }
+                "*/releases?per_page=100" {
+                    if ($fixture.failHistory) { $global:LASTEXITCODE = 1; "[]" }
+                    else { ConvertTo-Json -InputObject @(@($fixture.history), @($fixture.secondPage)) -Depth 10 }
+                }
+                "*/actions/workflows/*" { '{"workflow_runs":[{"conclusion":"success"}]}' }
+                default { throw "Unexpected fixture API: $endpoint" }
+            }
+        }
+        & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3
+        $fixture.history = @(@{ id = 1; tag_name = "v1.0.2"; draft = $true; prerelease = $false })
+        & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3
+        foreach ($tag in @("v1.0.3", "v1.0.4")) {
+            $fixture.history = @(@{ id = 2; tag_name = $tag; draft = $true; prerelease = $false })
+            Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3 } "advance all stable version history"
+        }
+        $fixture.draft = @{ id = 3; tag_name = "v1.0.3"; draft = $true; prerelease = $false; target_commitish = $env:GITHUB_SHA }
+        $fixture.history = @(@{ id = 1; tag_name = "v1.0.2"; draft = $true; prerelease = $false }, $fixture.draft)
+        & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3 -DraftAlreadyCreated
+        $fixture.secondPage = @(@{ id = 4; tag_name = "v1.0.4"; draft = $true; prerelease = $false })
+        Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3 -DraftAlreadyCreated } "advance all stable version history"
+        $fixture.secondPage = @()
+        $fixture.history += @{ id = 4; tag_name = "v1.0.3"; draft = $true; prerelease = $false }
+        Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3 -DraftAlreadyCreated } "advance all stable version history"
+        $fixture.failHistory = $true
+        Assert-Rejected { & "$PSScriptRoot\Test-ReleaseIdentity.ps1" -Version 1.0.3 } "Cannot query stable release history"
+    } finally {
+        Remove-Item Function:\gh
+        $env:GITHUB_REF = $oldRef
+        $env:GITHUB_SHA = $oldSha
+    }
+    Write-Host "PASS: release assets, branch/version injection, withdrawn release history, own draft and API-failure gates."
 } finally {
     Get-ChildItem $temporary -File | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
     Remove-Item -LiteralPath $temporary

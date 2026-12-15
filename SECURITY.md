@@ -9,7 +9,8 @@ Do not post sensitive Markdown, local paths, or exploit details in public issues
 The latest stable release is monitored daily, including its **actual MSI payload**,
 not just the current source dependencies. Version 1.0.2 bundles .NET 8, which
 reached end of support on November 10, 2026. It is not a supported-runtime release.
-Its daily check must remain red until a serviced, supported replacement ships.
+Releases 1.0.0 through 1.0.2 have been withdrawn from public downloads.
+Publication of the prepared 1.0.3 replacement is pending owner authorization.
 Migrating source to .NET 10 does not patch existing installations.
 
 New source targets .NET 10 LTS. Candidates are CI artifacts, not supported public
