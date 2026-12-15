@@ -31,6 +31,8 @@ or keep project docs side by side, without launching a full editor.
 
 **Security maintenance:** 1.0.2 bundles the now out-of-support .NET 8 runtime.
 The source migration to .NET 10 does not update this existing installer.
+Version 1.0.3 is being prepared as the supported replacement; it has not yet
+been published. Do not treat the old downloads below as supported .NET 10 builds.
 See [security status](SECURITY.md); a supported replacement is gated on release
 qualification. Unsigned releases must be explicitly labeled; signing is optional.
 

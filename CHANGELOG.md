@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 1.0.3 release candidate
+
+- Replace the unsupported bundled .NET 8 runtime with supported .NET 10 LTS;
+  packaging selects the current official servicing version and verifies both
+  included runtime packs.
+- Add native x64/ARM64 installer verification, component SBOMs, dependency and
+  runtime-support checks, and exact checksums/provenance for new releases.
+- Preserve the read-only, no-network Markdown rendering boundaries.
+- Public release remains pending owner authorization and the qualification
+  checks in [release security operations](docs/release-security.md).
+  The prepared release defaults to explicitly labeled unsigned installers.
+
 ## 1.0.2 - 2026-11-25
 
 - Fixed valid hyperlinks appearing struck through by explicitly underlining
