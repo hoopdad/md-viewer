@@ -113,7 +113,7 @@ jobs:
         run: |
           .\scripts\Test-RuntimeSupport.ps1 -Payload (Get-Content artifacts\verification\payload-path.txt) -OutputDirectory artifacts\runtime
       - name: Exact candidate checksums
-        if: always()
+        if: success()
         run: |
           Get-ChildItem artifacts -File -Recurse | Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
             Sort-Object FullName | ForEach-Object {
@@ -123,9 +123,22 @@ jobs:
           $file = Get-Item artifacts\md-viewer-setup-${{ matrix.arch }}.msi
           "$((Get-FileHash $file.FullName).Hash.ToLowerInvariant())  $($file.Name)" | Add-Content artifacts\SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: success()
         with:
           name: candidate-${{ matrix.arch }}
           path: artifacts
+          retention-days: 30
+          if-no-files-found: error
+      - name: Retain binary-free candidate diagnostics
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: candidate-diagnostics-${{ matrix.arch }}
+          path: |
+            artifacts/**/*.json
+            artifacts/**/*.jsonl
+            artifacts/**/*.log
+            artifacts/**/SHA256SUMS.txt
+            **/TestResults/*.trx
           retention-days: 30
           if-no-files-found: error

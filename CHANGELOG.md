@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### 1.0.3 release candidate
+### 1.0.4 release candidate
 
 - Replace the unsupported bundled .NET 8 runtime with supported .NET 10 LTS;
   packaging selects the current official servicing version and verifies both
@@ -13,6 +13,11 @@
 - Public release remains pending owner authorization and the qualification
   checks in [release security operations](docs/release-security.md).
   The prepared release defaults to explicitly labeled unsigned installers.
+- Version 1.0.3 remains an unpublished draft: publication failed closed during
+  draft read-back. Fresh publication uses 1.0.4 without overwriting its evidence.
+- Draft custody uses the unique numeric release ID because unpublished drafts
+  are not reliably available through the REST tag endpoint.
+- Failed candidate jobs retain diagnostic reports only, not executable payloads.
 
 ## 1.0.2 - 2026-11-25
 

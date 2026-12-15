@@ -1,6 +1,6 @@
 # Repository index
 
-Freshness: `bd87f89`, plus withdrawn-release custody fixes (2026-12-15).
+Freshness: `57af3f6`, plus numeric draft custody and fail-closed candidates (2026-12-15).
 Added `global.json`, `SECURITY.md`, `.github/dependabot.yml`, three Actions
 workflows, `docs/release-security.md`, and security/installer verification scripts.
 
@@ -35,7 +35,7 @@ workflows, `docs/release-security.md`, and security/installer verification scrip
 - Installer/publish behavior: `scripts\Build-Installer.ps1`, `installer\MdViewer.Installer`.
 - Release version: `Directory.Build.props` supplies `Version` to app/core assemblies and the WiX `ProductVersion` constant.
 - Runtime/SDK: .NET 10 targets, compatible stable SDK selection in `global.json`; installer build explicitly selects current official .NET 10 servicing runtime, not the SDK's default pack version. Runbook and signing blockers: `docs\release-security.md`, `SECURITY.md`.
-- Publication identity and custody: `Test-ReleaseIdentity.ps1` and `Publish-Release.ps1` enforce reviewed main, versions newer than all stable history (including withdrawn drafts), draft read-back and immutable publication; `Test-SecurityScripts.ps1` covers asset-whitelist, paginated history, own-draft and branch/version rejection gates. Monitoring artifacts retain JSON/JSONL/log/checksum evidence only, never withdrawn executable payloads.
+- Publication identity and custody: `Test-ReleaseIdentity.ps1` and `Publish-Release.ps1` enforce reviewed main, versions newer than all stable history (including withdrawn drafts), unique numeric draft ID read-back and immutable publication; `Test-SecurityScripts.ps1` covers asset-whitelist, paginated history, own-draft and branch/version rejection gates. Monitoring and failed-candidate artifacts retain binary-free diagnostics only; complete candidate payloads require every native/CVE/runtime gate to succeed.
 - README/download experience: benefits, current release links, install/use/source-build instructions in `README.md`; keep its local hero image under `docs\assets` so it renders offline in the viewer as well as on GitHub. Distinguish unreleased source features from installer capabilities using `CHANGELOG.md`.
 - Windows execution/DPI compatibility: tracked `src\MdViewer.App\app.manifest`.
 

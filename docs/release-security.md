@@ -55,7 +55,10 @@ downloadable JSON/JSONL/log/checksum evidence. Installers and extracted executab
 payloads remain temporary runner inputs, not public monitoring artifacts that
 could redistribute withdrawn releases. Never replace this check with a source-only scan or
 an allowlist for .NET 8. Actions artifacts retain candidates/evidence for 30 days;
-download important incident evidence before expiration. Candidate checksums cover
+download important incident evidence before expiration. Full candidate payloads
+are uploaded only after the native, CVE and runtime gates succeed; failed jobs
+retain binary-free JSON/JSONL/log/checksum/test-result diagnostics.
+Candidate checksums cover
 retained files. Release checksums cover every published asset except the checksum
 file itself, including the provenance bundle.
 
@@ -96,6 +99,11 @@ file itself, including the provenance bundle.
    the complete remote asset whitelist and every digest/size, rechecks main/source
    identity, then publishes and confirms immutability. If a mutation's result is
    uncertain, inspect GitHub before retrying; retain the draft/evidence.
+   Locate the unique newly created draft through paginated release history and
+   bind read-back/rechecks to its numeric release ID. A draft can have no public
+   tag yet, so the REST tag endpoint is not a valid draft-custody lookup.
+   Failed run 49674516473 left draft 484041724 (1.0.3) unchanged; the fresh
+   replacement version is 1.0.4, not a retry or overwrite of that draft.
 
 ## Qualification limits
 
