@@ -13,8 +13,12 @@ namespace MdViewer.Core;
 
 public sealed class MarkdownRenderer
 {
-    private const string ImageUriPrefix = "https://md-viewer.local/assets/";
-    private const string LinkUriPrefix = "https://md-viewer.local/links/";
+    // RFC 6761 reserves .localhost to resolve locally without network DNS/mDNS queries,
+    // avoiding WebView2's ~2-second host-resolution stall on synthetic .local origins.
+    public const string DocumentHost = "md-viewer.localhost";
+    public const string DocumentUri = $"https://{DocumentHost}/document";
+    public const string ImageUriPrefix = $"https://{DocumentHost}/assets/";
+    public const string LinkUriPrefix = $"https://{DocumentHost}/links/";
 
     private static readonly IReadOnlyDictionary<string, RenderedImage> EmptyImages =
         new Dictionary<string, RenderedImage>();
@@ -390,7 +394,8 @@ public sealed class MarkdownRenderer
         }
 
         return Uri.TryCreate(target, UriKind.Absolute, out var uri)
-            && uri.Scheme is "https" or "http" or "mailto";
+            && uri.Scheme is "https" or "http" or "mailto"
+            && !uri.Host.Equals(DocumentHost, StringComparison.OrdinalIgnoreCase);
     }
 
     private struct ImageAttributes

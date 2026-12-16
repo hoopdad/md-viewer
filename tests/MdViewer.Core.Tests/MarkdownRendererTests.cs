@@ -75,7 +75,7 @@ public sealed class MarkdownRendererTests
         var image = Assert.Single(result.Images);
         Assert.Equal(imagePath, image.Value.FilePath);
         Assert.Equal("image/png", image.Value.ContentType);
-        Assert.Contains($"src=\"https://md-viewer.local/assets/{image.Key}\"", result.Html);
+        Assert.Contains($"src=\"https://md-viewer.localhost/assets/{image.Key}\"", result.Html);
         Assert.Contains("alt=\"Yogi\"", result.Html);
         Assert.Contains("title=\"Mascot\"", result.Html);
         Assert.Contains("loading=\"lazy\"", result.Html);
@@ -96,7 +96,7 @@ public sealed class MarkdownRendererTests
             markdownPath);
 
         Assert.Single(result.Images);
-        Assert.Contains("<img src=\"https://md-viewer.local/assets/0\"", result.Html);
+        Assert.Contains("<img src=\"https://md-viewer.localhost/assets/0\"", result.Html);
         Assert.Contains("alt=\"Demo\"", result.Html);
         Assert.Contains("width=\"640\"", result.Html);
         Assert.Contains("height=\"480\"", result.Html);
@@ -117,7 +117,7 @@ public sealed class MarkdownRendererTests
         var result = _renderer.Render(imageTag, "Images", markdownPath);
 
         Assert.Single(result.Images);
-        Assert.Contains("<img src=\"https://md-viewer.local/assets/0\"", result.Html);
+        Assert.Contains("<img src=\"https://md-viewer.localhost/assets/0\"", result.Html);
         Assert.Contains("alt=\"Demo\"", result.Html);
     }
 
@@ -203,10 +203,33 @@ public sealed class MarkdownRendererTests
         var link = Assert.Single(result.Links);
         Assert.Equal(linkedPath, link.Value.FilePath);
         Assert.Contains(
-            $"href=\"https://md-viewer.local/links/{link.Key}\"",
+            $"href=\"https://md-viewer.localhost/links/{link.Key}\"",
             result.Html);
         Assert.Contains("text-decoration: underline", result.Html);
         Assert.DoesNotContain("<a href=\"#md-viewer-blocked-link\"", result.Html);
+    }
+
+    [Fact]
+    public void Render_uses_rfc6761_localhost_origin_for_synthetic_uris()
+    {
+        Assert.Equal("https://md-viewer.localhost/document", MarkdownRenderer.DocumentUri);
+        Assert.Equal("https://md-viewer.localhost/assets/", MarkdownRenderer.ImageUriPrefix);
+        Assert.Equal("https://md-viewer.localhost/links/", MarkdownRenderer.LinkUriPrefix);
+    }
+
+    [Theory]
+    [InlineData("[spoof](https://md-viewer.localhost/links/0)")]
+    [InlineData("[spoof](https://MD-VIEWER.LOCALHOST/document)")]
+    [InlineData("[spoof](http://md-viewer.localhost/assets/0)")]
+    [InlineData("<https://md-viewer.localhost/links/0>")]
+    public void Render_blocks_direct_links_to_synthetic_document_origin(string markdown)
+    {
+        var result = _renderer.Render(markdown, "Spoof");
+
+        Assert.Empty(result.Links);
+        Assert.Contains("href=\"#md-viewer-blocked-link\"", result.Html);
+        Assert.DoesNotContain("href=\"https://md-viewer.localhost", result.Html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("href=\"http://md-viewer.localhost", result.Html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

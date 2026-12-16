@@ -66,7 +66,10 @@ Failed forwarding reports an explicit error instead of silently losing a file.
 Title and word-count scans are allocation-free, links
 and raw HTML are collected in one document walk, and repeated image targets
 share path resolution and filesystem checks. The WebView receives one static
-HTML document and the loading surface remains visible until its DOM is ready.
+HTML document over the RFC 6761 `https://md-viewer.localhost` synthetic origin
+so Chromium resolves the host locally without network DNS/mDNS lookup delays
+(avoiding the ~2-second `.local` host-resolution stall in WebView2), and the
+loading surface remains visible until its DOM is ready.
 Local images use native lazy loading and asynchronous decoding, remain out of
 the initial HTML payload, and are streamed only when WebView2 requests them.
 Installed binaries use the portable self-contained IL format. This avoids the
