@@ -1,6 +1,6 @@
 # Repository index
 
-Freshness: `57af3f6`, plus numeric draft custody and fail-closed candidates (2026-12-15).
+Freshness: `8ce440c`, plus `.localhost` WebView2 synthetic origin optimization for 1.0.5 (2026-12-15).
 Added `global.json`, `SECURITY.md`, `.github/dependabot.yml`, three Actions
 workflows, `docs/release-security.md`, and security/installer verification scripts.
 
@@ -20,7 +20,7 @@ workflows, `docs/release-security.md`, and security/installer verification scrip
 2. Each launch creates an independent `MainWindow`; `OnLoaded` starts file load/render work in parallel with WebView2 initialization. All windows share the lazily initialized environment owned by `App`, not document state. The process exits after the last window closes.
 3. `MarkdownFileLoader` reads one UTF-8/Unicode snapshot with an 8 MiB limit.
 4. `MarkdownRenderer` uses one static Markdig pipeline, sanitizes links and images, and emits a complete inert HTML document plus image mappings and word count.
-5. `MainWindow` UTF-8 encodes the generated HTML, serves it and local images through WebView2 resource interception, navigates to the fixed `https://md-viewer.local/document` origin, and keeps loading state visible until the DOM is ready.
+5. `MainWindow` UTF-8 encodes the generated HTML, serves it and local images through WebView2 resource interception, navigates to the fixed RFC 6761 `https://md-viewer.localhost/document` origin (avoiding `.local` mDNS stalls), and keeps loading state visible until the DOM is ready.
 
 `MdViewer.App` depends on `MdViewer.Core`; core has no app dependency. WebView2 is the formatted-content host and security boundary.
 

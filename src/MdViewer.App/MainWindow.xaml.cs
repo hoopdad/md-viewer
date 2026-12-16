@@ -12,8 +12,8 @@ namespace MdViewer.App;
 
 public partial class MainWindow : Window
 {
-    private const string DocumentUri = "https://md-viewer.local/document";
-    private const string MarkdownLinkUriPrefix = "https://md-viewer.local/links/";
+    private const string DocumentUri = MarkdownRenderer.DocumentUri;
+    private const string MarkdownLinkUriPrefix = MarkdownRenderer.LinkUriPrefix;
 
     private readonly MarkdownRenderer _renderer = new();
     private readonly EditorSettingsStore _editorSettings = new(Path.Combine(
@@ -461,7 +461,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        const string imageUriPrefix = "https://md-viewer.local/assets/";
+        const string imageUriPrefix = MarkdownRenderer.ImageUriPrefix;
         if (e.Request.Uri.StartsWith(imageUriPrefix, StringComparison.OrdinalIgnoreCase))
         {
             var imageId = e.Request.Uri[imageUriPrefix.Length..];

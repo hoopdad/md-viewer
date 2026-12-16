@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-### 1.0.4 release candidate
+### 1.0.5
+
+- Eliminated a ~2-second document-load delay in WebView2 by moving the synthetic
+  in-process document origin from `https://md-viewer.local` to the RFC 6761
+  `https://md-viewer.localhost` origin, avoiding Chromium mDNS/DNS lookup stalls
+  and network host-resolution queries on every file open and reload.
+- Blocked untrusted Markdown links directly targeting the synthetic
+  `md-viewer.localhost` document origin.
+
+## 1.0.4 - 2026-12-15
 
 - Replace the unsupported bundled .NET 8 runtime with supported .NET 10 LTS;
   packaging selects the current official servicing version and verifies both
@@ -10,11 +19,9 @@
 - Add native x64/ARM64 installer verification, component SBOMs, dependency and
   runtime-support checks, and exact checksums/provenance for new releases.
 - Preserve the read-only, no-network Markdown rendering boundaries.
-- Public release remains pending owner authorization and the qualification
-  checks in [release security operations](docs/release-security.md).
-  The prepared release defaults to explicitly labeled unsigned installers.
+- Published as an explicitly labeled unsigned release.
 - Version 1.0.3 remains an unpublished draft: publication failed closed during
-  draft read-back. Fresh publication uses 1.0.4 without overwriting its evidence.
+  draft read-back. Fresh publication used 1.0.4 without overwriting its evidence.
 - Draft custody uses the unique numeric release ID because unpublished drafts
   are not reliably available through the REST tag endpoint.
 - Failed candidate jobs retain diagnostic reports only, not executable payloads.
